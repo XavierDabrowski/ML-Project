@@ -1,0 +1,77 @@
+base_model = tf.keras.applications.MobileNetV2(
+            input_shape=(128, 128, 3),
+            include_top=False,
+            weights="imagenet"
+        )
+    
+    
+    data_augmentation = tf.keras.Sequential()
+    data_augmentation.add(tf.keras.layers.RandomFlip("horizontal"))
+
+    model = tf.keras.Sequential([
+        tf.keras.Input(shape=(128, 128, 3)),
+        data_augmentation,
+        tf.keras.layers.Rescaling(2.0, offset=-1.0),
+        base_model,
+        tf.keras.layers.GlobalAveragePooling2D(),
+        tf.keras.layers.Dense(64, activation="relu"),
+        tf.keras.layers.Dense(5, activation="softmax")    
+    ])
+
+    model.summary()
+
+
+    model.compile(
+        optimizer="adam",
+        loss="sparse_categorical_crossentropy",
+        metrics=["accuracy"]
+    )
+
+    # Stop training if validation loss stops improving
+    early_stopping = tf.keras.callbacks.EarlyStopping(
+        monitor="val_loss",
+        patience=3,
+        restore_best_weights=True
+    )
+
+
+    history = model.fit(
+        train_dataset,
+        validation_data=val_dataset,
+        class_weight=class_weight_dict,
+        epochs=20,
+        callbacks=[early_stopping]
+    )
+    model.save("models/age_group_cnn_v7.keras")
+
+
+
+
+
+
+print(len(potential_matches))
+print(len(loaded_hashes))
+
+hash_to_images = {}
+
+for image_path, hash_string in loaded_hashes.items():
+    hash_to_images.setdefault(hash_string, []).append(image_path)
+
+indentical_pairs = []
+for count, decision_number in enumerate(decisions, start=1):
+    #print(decision_number, ":", decisions[str(decision_number)])
+    decision = decisions[str(decision_number)]
+    if decision != "i":
+        continue
+
+    #print(decision_number, ":", decisions[str(decision_number)])
+    pair = potential_matches[int(decision_number) - 1]
+    #print(count, " ", pair)
+
+    hash1, hash2, difference = pair
+
+    path1 = hash_to_images[hash1]
+    path2 = hash_to_images[hash2]
+    indentical_pairs.append(( path1, path2 ))
+
+print(indentical_pairs)
