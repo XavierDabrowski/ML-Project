@@ -13,6 +13,7 @@ import tensorflow as tf
 from sklearn.model_selection import train_test_split
 from sklearn.utils.class_weight import compute_class_weight
 from sklearn.metrics import classification_report
+from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
 
 # Makes it easier to work with filenames and paths.
 from pathlib import Path
@@ -50,7 +51,7 @@ def get_age_group(age):
 
 # Open the JSON file created during data cleaning.
 # "r" means read mode.
-with open("data_files/clean_images.json", "r") as file:
+with open("data_files/final_clean_images.json", "r") as file:
 
     # Convert the JSON data into a Python list.
     # Each item is a string containing an image path.
@@ -131,6 +132,26 @@ for group in range(5):
 # 6. SPLIT THE DATASET
 # ==========================================
 
+MODELS_DIR = Path("models")
+MODELS_DIR.mkdir(exist_ok=True)
+
+print("1. Train a new model")
+print("2. Load an existing model")
+mode = input("Choose 1 or 2: ")
+
+if mode == "2":
+    saved_models = list(MODELS_DIR.glob("*.keras"))
+
+    for index, model_path in enumerate(saved_models, start=1):
+        print(f"{index}. {model_path.name}")
+
+    choice = input("Choose a model number: ")
+    selected_model = saved_models[int(choice) - 1]
+    print("Selected model:", selected_model.name)
+
+    model = tf.keras.models.load_model(selected_model)
+    print("Selected model selected successfully!")
+
 train_paths, temp_paths, train_labels, temp_labels = train_test_split(
     clean_paths,
     labels,
@@ -147,10 +168,27 @@ val_paths, test_paths, val_labels, test_labels = train_test_split(
     random_state=42
 )
 
+rng = np.random.default_rng(42)
+
+group_2_indices = np.where(np.array(train_labels) == 2)[0]
+
+keep_group_2 = rng.choice(
+    group_2_indices,
+    size=3500,
+    replace=False
+)
+
+other_indices = np.where(np.array(train_labels) != 2)[0]
+keep_indices = np.concatenate([other_indices, keep_group_2])
+rng.shuffle(keep_indices)
+
+train_paths = np.array(train_paths)[keep_indices]
+train_labels = np.array(train_labels)[keep_indices]
+
 print("Training:", len(train_paths))
 print("Validation:", len(val_paths))
 print("Testing:", len(test_paths))
-
+print("Training age groups:", np.bincount(train_labels))
 
 class_weights = compute_class_weight(
     class_weight="balanced",
@@ -163,6 +201,11 @@ for group, weight in enumerate(class_weights):
     class_weight_dict[group] = float(weight)
 
 print("Class weights:", class_weight_dict)
+
+#class_weight_dict[1] *= 1.2
+#class_weight_dict[4] *= 1.1
+
+print("Adjusted weights:", class_weight_dict)
 
 # ==========================================
 # 7. IMAGE PREPROCESSING
@@ -181,18 +224,18 @@ def load_image(path, label):
     return image, label
 
 train_dataset = tf.data.Dataset.from_tensor_slices((train_paths, train_labels))
-train_dataset = train_dataset.map(load_image)
+train_dataset = train_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
 train_dataset = train_dataset.shuffle(buffer_size=1000)
 train_dataset = train_dataset.batch(32)
 train_dataset = train_dataset.prefetch(tf.data.AUTOTUNE)
 
 val_dataset = tf.data.Dataset.from_tensor_slices((val_paths, val_labels))
-val_dataset = val_dataset.map(load_image)
+val_dataset = val_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
 val_dataset = val_dataset.batch(32)
 val_dataset = val_dataset.prefetch(tf.data.AUTOTUNE)
 
 test_dataset = tf.data.Dataset.from_tensor_slices((test_paths, test_labels))
-test_dataset = test_dataset.map(load_image)
+test_dataset = test_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
 test_dataset = test_dataset.batch(32)
 test_dataset = test_dataset.prefetch(tf.data.AUTOTUNE)
 
@@ -202,69 +245,43 @@ for images, batch_labels in train_dataset.take(1):
 
 
 #CNN
-model = tf.keras.Sequential() # empty neural network
-model.add(tf.keras.layers.Input(shape=(128, 128, 3)))
-model.add(tf.keras.layers.Conv2D(
-    filters=32,
-    kernel_size=(3, 3),
-    activation="relu",
-    padding="same"
-))
-model.add(tf.keras.layers.MaxPooling2D(2, 2))
 
-model.add(tf.keras.layers.Conv2D(
-    filters=64,
-    kernel_size=(3, 3),
-    activation="relu",
-    padding="same"
-))
-model.add(tf.keras.layers.MaxPooling2D(2, 2))
+if mode == "1":
+    model = tf.keras.models.load_model(
+        "models/age_group_cnn_v8.keras"
+    )
+    base_model = model.layers[2]
 
-model.add(tf.keras.layers.Conv2D(
-    filters=128,
-    kernel_size=(3, 3),
-    activation="relu",
-    padding="same"
-))
-model.add(tf.keras.layers.MaxPooling2D(2, 2))
+    base_model.trainable = True
 
-model.add(tf.keras.layers.GlobalAveragePooling2D())
+    for layer in base_model.layers[:-20]:
+        layer.trainable = False
 
-model.add(tf.keras.layers.Dense(
-    units=64,
-    activation="relu"
-))
+    for layer in base_model.layers:
+        if isinstance(layer, tf.keras.layers.BatchNormalization):
+            layer.trainable = False
 
-model.add(tf.keras.layers.Dense(
-    units=5,
-    activation="softmax"
-))
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=0.00001),
+        loss="sparse_categorical_crossentropy",
+        metrics=["accuracy"]
+    )
 
-model.summary()
+    early_stopping = tf.keras.callbacks.EarlyStopping(
+        monitor="val_loss",
+        patience=3,
+        restore_best_weights=True
+    )
 
-
-model.compile(
-    optimizer="adam",
-    loss="sparse_categorical_crossentropy",
-    metrics=["accuracy"]
-)
-
-# Stop training if validation loss stops improving
-early_stopping = tf.keras.callbacks.EarlyStopping(
-    monitor="val_loss",
-    patience=5,
-    restore_best_weights=True
-)
-
-history = model.fit(
-    train_dataset,
-    validation_data=val_dataset,
-    class_weight=class_weight_dict,
-    epochs=50,
-    callbacks=[early_stopping]
-)
-model.save("age_group_cnn_v2.keras")
-
+    history = model.fit(
+        train_dataset,
+        validation_data=val_dataset,
+        class_weight=class_weight_dict,
+        epochs=10,
+        callbacks=[early_stopping]
+    )
+    model.save("models/age_group_cnn_v9.keras")
+    
 predictions = model.predict(val_dataset)
 print(predictions.shape)
 predicted_labels = np.argmax(predictions, axis=1)
@@ -280,3 +297,16 @@ print(classification_report(
     target_names=["0-12", "13-19", "20-39", "40-59", "60+"],
     zero_division=0
 ))
+
+cm = confusion_matrix(val_labels, predicted_labels)
+print(cm)
+
+import matplotlib.pyplot as plt
+
+display = ConfusionMatrixDisplay(
+    confusion_matrix=cm,
+    display_labels=["0-12", "13-19", "20-39", "40-59", "60+"]
+)
+
+display.plot(cmap="Blues")
+plt.show()
