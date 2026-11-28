@@ -1,36 +1,37 @@
-
-
 # ==========================================
 # 1. IMPORT LIBRARIES
 # ==========================================
 
-# Allows us to load the cleaned image paths
-# from the JSON file.
 import json
-
-import numpy as np
-import tensorflow as tf
-from sklearn.model_selection import train_test_split
-from sklearn.utils.class_weight import compute_class_weight
-from sklearn.metrics import classification_report
-from sklearn.metrics import ConfusionMatrixDisplay, confusion_matrix
-
-# Makes it easier to work with filenames and paths.
 from pathlib import Path
 
+import matplotlib.pyplot as plt
+import numpy as np
+import tensorflow as tf
+from sklearn.metrics import (
+    ConfusionMatrixDisplay,
+    balanced_accuracy_score,
+    classification_report,
+    confusion_matrix,
+    f1_score,
+)
+from sklearn.model_selection import train_test_split
+from sklearn.utils.class_weight import compute_class_weight
+
+# Improves reproducibility (some operations can still be nondeterministic).
+tf.keras.utils.set_random_seed(42)
+
 
 # ==========================================
-# 2. DEFINE OUR AGE GROUPS
+# 2. DEFINE AGE GROUPS
 # ==========================================
 
-# This function takes an age and returns
-# the corresponding age-group label.
-#
-# Group 0: 0-12 years
-# Group 1: 13-19 years
-# Group 2: 20-39 years
-# Group 3: 40-59 years
-# Group 4: 60+ years
+CLASS_NAMES = ["0-12", "13-19", "20-39", "40-59", "60+"]
+IMG_SIZE = (128, 128)
+BATCH_SIZE = 32
+MODELS_DIR = Path("models")
+MODELS_DIR.mkdir(exist_ok=True)
+
 
 def get_age_group(age):
     if 0 <= age <= 12:
@@ -46,118 +47,85 @@ def get_age_group(age):
 
 
 # ==========================================
-# 3. LOAD THE CLEANED IMAGE PATHS
+# 3. LOAD CLEANED IMAGE PATHS AND LABELS
 # ==========================================
 
-# Open the JSON file created during data cleaning.
-# "r" means read mode.
-with open("data_files/final_clean_images.json", "r") as file:
-
-    # Convert the JSON data into a Python list.
-    # Each item is a string containing an image path.
+with open("data_files/final_clean_images.json", "r", encoding="utf-8") as file:
     clean_paths = json.load(file)
 
-
-# ==========================================
-# 4. EXTRACT AGES AND CREATE LABELS
-# ==========================================
-
-# Create an empty list to store the age-group
-# label corresponding to each image.
 labels = []
-
-# Loop through all the cleaned image paths.
 for image_path in clean_paths:
-
-    # Extract only the filename from the full path.
-    #
-    # Example:
-    # dataset/UTKFace/25_0_1_photo.jpg
-    # becomes:
-    # 25_0_1_photo.jpg
     filename = Path(image_path).name
-
-    # UTKFace filenames begin with the person's age.
-    #
-    # split("_") separates the filename into parts.
-    # [0] selects the first part containing the age.
-    # int() converts that text into an integer.
     age = int(filename.split("_")[0])
+    labels.append(get_age_group(age))
 
-    # Convert the exact age into one of our
-    # five age-group labels.
-    age_group = get_age_group(age)
-
-    # Add the label to our labels list.
-    labels.append(age_group)
-
-
-# ==========================================
-# 5. CHECK OUR RESULTS
-# ==========================================
-
-# Check that every image has a corresponding label.
 print("Total images:", len(clean_paths))
 print("Total labels:", len(labels))
-
-# Count how many images belong to each age group.
-for group in range(5):
-    print(f"Age group {group}: {labels.count(group)} images")
+for group, name in enumerate(CLASS_NAMES):
+    print(f"Age group {group} ({name}): {labels.count(group)} images")
 
 
 # ==========================================
-# RESULT
-# ==========================================
-#
-# clean_paths contains the image file locations.
-#
-# labels contains the corresponding age-group
-# labels as integers from 0 to 4.
-#
-# IMPORTANT:
-# The order of both lists must remain the same.
-#
-# Example:
-# clean_paths[0] corresponds to labels[0].
-# clean_paths[1] corresponds to labels[1].
-#
-# We will use these two lists when creating our
-# training, validation and testing datasets.
-#
-# This code does NOT load image pixel data yet.
-# It only prepares the paths and labels.
+# 4. CHOOSE MODE AND LOAD A SAVED MODEL
 # ==========================================
 
-# ==========================================
-# 6. SPLIT THE DATASET
-# ==========================================
+print("\n1. Train a model")
+print("2. Load and validate a model")
+print("3. Test a model (final evaluation only)")
+mode = input("Choose 1, 2 or 3: ").strip()
 
-MODELS_DIR = Path("models")
-MODELS_DIR.mkdir(exist_ok=True)
+if mode not in ("1", "2", "3"):
+    raise SystemExit("Invalid mode.")
 
-print("1. Train a new model")
-print("2. Load an existing model")
-mode = input("Choose 1 or 2: ")
+model_type = None
+if mode == "1":
+    print("\nWhich model do you want to train?")
+    print("1. Continue training a saved MobileNetV2")
+    print("2. Train a NEW EfficientNetB0")
+    print("3. Fine-tune a saved EfficientNetB0")
+    model_type = input("Choose 1, 2 or 3: ").strip()
+    if model_type not in ("1", "2", "3"):
+        raise SystemExit("Invalid model type.")
 
-if mode == "2":
-    saved_models = list(MODELS_DIR.glob("*.keras"))
+if mode == "3":
+    confirmation = input("Type TEST to confirm final test evaluation: ").strip()
+    if confirmation != "TEST":
+        raise SystemExit("Test evaluation cancelled.")
 
+# Option 1 -> NEW EfficientNetB0 builds a model instead of loading one.
+# Other training choices and evaluation choices load saved models.
+if mode in ("2", "3") or (mode == "1" and model_type in ("1", "3")):
+    saved_models = sorted(MODELS_DIR.glob("*.keras"))
+    if not saved_models:
+        raise SystemExit("No saved .keras models found in the models folder.")
+
+    print("\nSaved models:")
     for index, model_path in enumerate(saved_models, start=1):
         print(f"{index}. {model_path.name}")
 
-    choice = input("Choose a model number: ")
-    selected_model = saved_models[int(choice) - 1]
+    try:
+        choice = int(input("Choose a model number: ").strip())
+    except ValueError:
+        raise SystemExit("Please enter a valid model number.")
+    if not 1 <= choice <= len(saved_models):
+        raise SystemExit("Invalid model number.")
+
+    selected_model = saved_models[choice - 1]
     print("Selected model:", selected_model.name)
-
     model = tf.keras.models.load_model(selected_model)
-    print("Selected model selected successfully!")
+    print("Model loaded successfully!")
 
+# ==========================================
+# 5. SPLIT THE DATASET
+# ==========================================
+
+# Keep the same two-stage stratified split used for v9.
 train_paths, temp_paths, train_labels, temp_labels = train_test_split(
     clean_paths,
     labels,
     test_size=0.30,
     stratify=labels,
-    random_state=42
+    random_state=42,
 )
 
 val_paths, test_paths, val_labels, test_labels = train_test_split(
@@ -165,112 +133,192 @@ val_paths, test_paths, val_labels, test_labels = train_test_split(
     temp_labels,
     test_size=0.50,
     stratify=temp_labels,
-    random_state=42
+    random_state=42,
 )
 
+# Undersample only the training portion of group 2 (20-39).
+# Do not alter the validation or test datasets.
 rng = np.random.default_rng(42)
+train_labels_array = np.array(train_labels)
 
-group_2_indices = np.where(np.array(train_labels) == 2)[0]
-
-keep_group_2 = rng.choice(
-    group_2_indices,
-    size=3500,
-    replace=False
-)
-
-other_indices = np.where(np.array(train_labels) != 2)[0]
+group_2_indices = np.where(train_labels_array == 2)[0]
+keep_group_2 = rng.choice(group_2_indices, size=3500, replace=False)
+other_indices = np.where(train_labels_array != 2)[0]
 keep_indices = np.concatenate([other_indices, keep_group_2])
 rng.shuffle(keep_indices)
 
 train_paths = np.array(train_paths)[keep_indices]
-train_labels = np.array(train_labels)[keep_indices]
+train_labels = train_labels_array[keep_indices]
 
-print("Training:", len(train_paths))
+print("\nTraining:", len(train_paths))
 print("Validation:", len(val_paths))
 print("Testing:", len(test_paths))
-print("Training age groups:", np.bincount(train_labels))
+print("Training age groups:", np.bincount(train_labels, minlength=5))
 
+# Weights are needed only for training; calculate them from training labels.
+classes = np.unique(train_labels)
 class_weights = compute_class_weight(
     class_weight="balanced",
-    classes=np.unique(train_labels),
-    y=train_labels
+    classes=classes,
+    y=train_labels,
 )
-
-class_weight_dict = {}
-for group, weight in enumerate(class_weights):
-    class_weight_dict[group] = float(weight)
-
+class_weight_dict = {
+    int(group): float(weight)
+    for group, weight in zip(classes, class_weights)
+}
 print("Class weights:", class_weight_dict)
 
-#class_weight_dict[1] *= 1.2
-#class_weight_dict[4] *= 1.1
-
-print("Adjusted weights:", class_weight_dict)
 
 # ==========================================
-# 7. IMAGE PREPROCESSING
+# 6. IMAGE PREPROCESSING (MATCHES ORIGINAL V9)
 # ==========================================
 
-
-
-IMG_SIZE = (128, 128)
 
 def load_image(path, label):
     image = tf.io.read_file(path)
     image = tf.image.decode_jpeg(image, channels=3)
     image = tf.image.resize(image, IMG_SIZE)
     image = image / 255.0
-
     return image, label
 
-train_dataset = tf.data.Dataset.from_tensor_slices((train_paths, train_labels))
-train_dataset = train_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
-train_dataset = train_dataset.shuffle(buffer_size=1000)
-train_dataset = train_dataset.batch(32)
-train_dataset = train_dataset.prefetch(tf.data.AUTOTUNE)
 
-val_dataset = tf.data.Dataset.from_tensor_slices((val_paths, val_labels))
-val_dataset = val_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
-val_dataset = val_dataset.batch(32)
-val_dataset = val_dataset.prefetch(tf.data.AUTOTUNE)
+def make_ds(paths, labels, training=False):
+    ds = tf.data.Dataset.from_tensor_slices((paths, labels))
+    ds = ds.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
 
-test_dataset = tf.data.Dataset.from_tensor_slices((test_paths, test_labels))
-test_dataset = test_dataset.map(load_image, num_parallel_calls=tf.data.AUTOTUNE)
-test_dataset = test_dataset.batch(32)
-test_dataset = test_dataset.prefetch(tf.data.AUTOTUNE)
+    if training:
+        ds = ds.shuffle(buffer_size=1000, seed=42)
+
+    ds = ds.batch(BATCH_SIZE)
+    ds = ds.prefetch(tf.data.AUTOTUNE)
+    return ds
+
+
+train_dataset = make_ds(train_paths, train_labels, training=True)
+val_dataset = make_ds(val_paths, val_labels)
+test_dataset = make_ds(test_paths, test_labels)
 
 for images, batch_labels in train_dataset.take(1):
     print("Images:", images.shape)
     print("Labels:", batch_labels.shape)
+    print("Pixel range:", float(tf.reduce_min(images)), "to", float(tf.reduce_max(images)))
 
 
-#CNN
+# ==========================================
+# 7. VALIDATION MACRO F1 CALLBACK
+# ==========================================
+
+class ValMacroF1(tf.keras.callbacks.Callback):
+    """Compute macro F1 on the unchanged validation set each epoch."""
+
+    def __init__(self, dataset, true_labels):
+        super().__init__()
+        self.dataset = dataset
+        self.true_labels = np.asarray(true_labels)
+
+    def on_epoch_end(self, epoch, logs=None):
+        predictions = self.model.predict(self.dataset, verbose=0)
+        predicted_labels = np.argmax(predictions, axis=1)
+        score = f1_score(
+            self.true_labels,
+            predicted_labels,
+            labels=range(5),
+            average="macro",
+            zero_division=0,
+        )
+        if logs is not None:
+            logs["val_macro_f1"] = score
+        print(f" - val_macro_f1: {score:.4f}")
+
+
+# ==========================================
+# 8. MODEL BUILDER AND TRAINING (MODE 1)
+# ==========================================
+
+
+def build_efficientnet_model():
+    # Keras EfficientNetB0 expects pixel values in 0-255 and contains
+    # its own built-in preprocessing. Our dataset outputs 0-1,
+    # so we multiply by 255 before passing images to EfficientNetB0.
+    base_model = tf.keras.applications.EfficientNetB0(
+        input_shape=(128, 128, 3),
+        include_top=False,
+        weights="imagenet",
+    )
+    base_model.trainable = False
+
+    model = tf.keras.Sequential([
+        tf.keras.Input(shape=(128, 128, 3)),
+        tf.keras.layers.RandomFlip("horizontal"),
+        tf.keras.layers.Rescaling(255.0),
+        base_model,
+        tf.keras.layers.GlobalAveragePooling2D(),
+        tf.keras.layers.Dense(64, activation="relu"),
+        tf.keras.layers.Dense(5, activation="softmax"),
+    ])
+    return model
+
+
+def find_base_model(model, architecture):
+    # Prevent accidentally fine-tuning the wrong architecture.
+    candidates = [
+        layer for layer in model.layers
+        if isinstance(layer, tf.keras.Model)
+        and architecture in layer.name.lower()
+    ]
+    if len(candidates) != 1:
+        raise SystemExit(
+            f"Expected one nested {architecture} feature extractor. "
+            "Please select a checkpoint of the correct architecture."
+        )
+    return candidates[0]
+
 
 if mode == "1":
-    model = tf.keras.models.load_model(
-        "models/age_group_cnn_v8.keras"
-    )
-    base_model = model.layers[2]
-
-    base_model.trainable = True
-
-    for layer in base_model.layers[:-20]:
-        layer.trainable = False
-
-    for layer in base_model.layers:
-        if isinstance(layer, tf.keras.layers.BatchNormalization):
+    if model_type == "1":
+        # Continue from a saved MobileNetV2 checkpoint.
+        base_model = find_base_model(model, "mobilenetv2")
+        base_model.trainable = True
+        for layer in base_model.layers[:-20]:
             layer.trainable = False
+        for layer in base_model.layers:
+            if isinstance(layer, tf.keras.layers.BatchNormalization):
+                layer.trainable = False
+        learning_rate = 0.00001
+        print("Fine-tuning MobileNetV2:", base_model.name)
+
+    elif model_type == "2":
+        # Build a fresh EfficientNetB0 with ImageNet pretrained weights.
+        # Only the new classifier layers are trainable at first.
+        model = build_efficientnet_model()
+        learning_rate = 0.001
+        print("Training new EfficientNetB0 classification head")
+
+    elif model_type == "3":
+        # Continue from an EfficientNetB0 checkpoint, e.g. v15.
+        base_model = find_base_model(model, "efficientnetb0")
+        base_model.trainable = True
+        for layer in base_model.layers[:-20]:
+            layer.trainable = False
+        for layer in base_model.layers:
+            if isinstance(layer, tf.keras.layers.BatchNormalization):
+                layer.trainable = False
+        learning_rate = 0.00001
+        print("Fine-tuning EfficientNetB0:", base_model.name)
 
     model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=0.00001),
+        optimizer=tf.keras.optimizers.Adam(learning_rate=learning_rate),
         loss="sparse_categorical_crossentropy",
-        metrics=["accuracy"]
+        metrics=["accuracy"],
     )
 
+    # Compute validation macro F1 before EarlyStopping reads the value.
+    macro_f1_callback = ValMacroF1(val_dataset, val_labels)
     early_stopping = tf.keras.callbacks.EarlyStopping(
-        monitor="val_loss",
-        patience=3,
-        restore_best_weights=True
+        monitor="val_macro_f1",
+        mode="max",
+        patience=4,
+        restore_best_weights=True,
     )
 
     history = model.fit(
@@ -278,35 +326,87 @@ if mode == "1":
         validation_data=val_dataset,
         class_weight=class_weight_dict,
         epochs=10,
-        callbacks=[early_stopping]
+        callbacks=[macro_f1_callback, early_stopping],
     )
-    model.save("models/age_group_cnn_v9.keras")
-    
-predictions = model.predict(val_dataset)
-print(predictions.shape)
+
+    new_model_name = input("Enter a name for the new model (without .keras): ").strip()
+    if (not new_model_name or Path(new_model_name).name != new_model_name
+            or "\\" in new_model_name or new_model_name.endswith(".keras")
+            or new_model_name in (".", "..")):
+        raise SystemExit("Enter a simple nonempty filename without .keras or path separators.")
+
+    new_model_path = MODELS_DIR / f"{new_model_name}.keras"
+    if new_model_path.exists():
+        print("A model with that name already exists. Not saving.")
+    else:
+        model.save(new_model_path)
+        print("Model saved:", new_model_path)
+
+# ==========================================
+# 9. EVALUATE ON VALIDATION OR FINAL TEST SET
+# ==========================================
+
+if mode == "3":
+    evaluation_dataset = test_dataset
+    evaluation_labels = test_labels
+    print("\nEVALUATING ON TEST SET")
+else:
+    evaluation_dataset = val_dataset
+    evaluation_labels = val_labels
+    print("\nEVALUATING ON VALIDATION SET")
+
+predictions = model.predict(evaluation_dataset)
+print("Prediction array shape:", predictions.shape)
 predicted_labels = np.argmax(predictions, axis=1)
 
-for group in range(5):
+for group, name in enumerate(CLASS_NAMES):
     count = np.sum(predicted_labels == group)
-    print(f"Age group {group}: {count} predictions")
+    print(f"Age group {group} ({name}): {count} predictions")
 
-print(classification_report(
-    val_labels,
-    predicted_labels,
-    labels=[0, 1, 2, 3, 4],
-    target_names=["0-12", "13-19", "20-39", "40-59", "60+"],
-    zero_division=0
-))
+y_true = np.asarray(evaluation_labels)
+cm = confusion_matrix(y_true, predicted_labels, labels=range(5))
 
-cm = confusion_matrix(val_labels, predicted_labels)
-print(cm)
-
-import matplotlib.pyplot as plt
-
-display = ConfusionMatrixDisplay(
-    confusion_matrix=cm,
-    display_labels=["0-12", "13-19", "20-39", "40-59", "60+"]
+print("\nClassification report:")
+print(
+    classification_report(
+        y_true,
+        predicted_labels,
+        labels=range(5),
+        target_names=CLASS_NAMES,
+        zero_division=0,
+    )
 )
 
-display.plot(cmap="Blues")
+per_class_recall = np.divide(
+    cm.diagonal(),
+    cm.sum(axis=1),
+    out=np.zeros(5, dtype=float),
+    where=cm.sum(axis=1) != 0,
+)
+print("Per-class recall:", np.round(per_class_recall, 3))
+print("Balanced accuracy:", round(balanced_accuracy_score(y_true, predicted_labels), 4))
+
+dist = np.abs(y_true - predicted_labels)
+print("Within-one-group accuracy:", round(float(np.mean(dist <= 1)), 4))
+print("Mean group distance:", round(float(dist.mean()), 4))
+
+# Bootstrap interval measures variation from sampling the evaluated images;
+# it does not account for different training runs or dataset bias.
+boot_rng = np.random.default_rng(0)
+scores = []
+for _ in range(1000):
+    idx = boot_rng.integers(0, len(y_true), size=len(y_true))
+    scores.append(
+        f1_score(
+            y_true[idx],
+            predicted_labels[idx],
+            labels=range(5),
+            average="macro",
+            zero_division=0,
+        )
+    )
+print("Macro F1 95% bootstrap CI:", np.round(np.percentile(scores, [2.5, 97.5]), 3))
+
+print("Confusion matrix:\n", cm)
+ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=CLASS_NAMES).plot(cmap="Blues")
 plt.show()
