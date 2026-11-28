@@ -392,6 +392,74 @@ probabilities = model.predict(evaluation_dataset)
 predicted_labels = np.argmax(probabilities, axis=1)
 y_true = np.asarray(evaluation_labels)
 
+# ==========================================
+# EXTRA: AGE CLASSIFICATION ERROR ANALYSIS
+# ==========================================
+
+# How far away are incorrect predictions?
+errors = np.abs(predicted_labels - y_true)
+
+accuracy = np.mean(errors == 0)
+within_one = np.mean(errors <= 1)
+
+wrong = errors[errors > 0]
+
+if len(wrong) > 0:
+    adjacent_errors = np.mean(wrong == 1)
+else:
+    adjacent_errors = 0.0
+
+print("\n--- AGE GROUP ERROR ANALYSIS ---")
+print(f"Exact group accuracy: {accuracy:.2%}")
+print(f"Within one age group: {within_one:.2%}")
+print(f"Adjacent among mistakes: {adjacent_errors:.2%}")
+
+# ==========================================
+# EXTRA: AGE BOUNDARY ANALYSIS
+# ==========================================
+
+if mode == "3":
+    evaluation_paths = test_paths
+else:
+    evaluation_paths = val_paths
+
+true_ages = np.array([
+    int(Path(path).name.split("_")[0])
+    for path in evaluation_paths
+])
+
+# Boundaries between our five age groups.
+boundaries = np.array([15, 26, 40, 60])
+
+# Distance to the nearest boundary.
+distance_to_boundary = np.min(
+    np.abs(true_ages[:, None] - boundaries),
+    axis=1
+)
+
+# People within 2 years of a boundary.
+near_boundary = distance_to_boundary <= 2
+
+# Everyone else.
+far_boundary = distance_to_boundary > 2
+
+print("\n--- BOUNDARY ANALYSIS ---")
+
+print("Images near boundaries:", np.sum(near_boundary))
+print("Images away from boundaries:", np.sum(far_boundary))
+
+if np.any(near_boundary):
+    print(
+        "Accuracy near boundaries:",
+        f"{np.mean(errors[near_boundary] == 0):.2%}"
+    )
+
+if np.any(far_boundary):
+    print(
+        "Accuracy away from boundaries:",
+        f"{np.mean(errors[far_boundary] == 0):.2%}"
+    )
+
 print("\nClassification report:")
 print(classification_report(
     y_true,
