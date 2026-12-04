@@ -1,0 +1,8 @@
+All model metrics are validation results on the same images, not final test results.
+Scores in CSV are fractions (0–1) except MAE in years and counts.
+Confusion matrices show raw counts and percentages within each true class.
+Boundary definition matches earlier diagnostics: distance to first age of a new group <= 2 years.
+Raw folder comparison assumes the folder is the original dataset version.
+Accuracy progression compares selected checkpoints, not per-epoch training history.
+Checkpoints differ in training stages and weighting; this is not a controlled ablation.
+No training or test-set predictions were performed.

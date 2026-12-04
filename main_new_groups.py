@@ -1,3 +1,6 @@
+# Train or evaluate a five-class softmax model using the revised Option A age
+# boundaries. Checkpoints are stored in models_new_groups/.
+
 # ==========================================
 # AGE-GROUP CLASSIFIER — OPTION A
 # Groups: 0–14, 15–25, 26–39, 40–59, 60+

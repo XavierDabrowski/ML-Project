@@ -1,3 +1,5 @@
+# Train and validate the earlier 128 px CNN with three convolution and pooling
+# stages. The fresh training branch saves models/age_group_cnn_v5.keras.
 
 
 # ==========================================

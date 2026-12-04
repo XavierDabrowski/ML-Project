@@ -1,3 +1,6 @@
+# Keep local environments, dataset copies, generated images, and temporary
+# files out of Git.
+
 # Python virtual environments
 .venv/
 venv/
@@ -28,3 +31,5 @@ tmp.txt
 # Operating system files
 .DS_Store
 Thumbs.db
+
+dataset.zip

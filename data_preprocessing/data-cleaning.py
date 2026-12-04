@@ -1,3 +1,5 @@
+# Create data_files/clean_images.json from the raw UTKFace JPEGs. Use SHA-256
+# to keep one path per exact duplicate group and omit groups with conflicting ages.
 
 
 # ==================================================

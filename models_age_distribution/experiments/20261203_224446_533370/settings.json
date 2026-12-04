@@ -1,0 +1,6 @@
+{
+  "epochs": 50,
+  "batch_size": 32,
+  "unfreeze": 60,
+  "lr": 5e-06
+}

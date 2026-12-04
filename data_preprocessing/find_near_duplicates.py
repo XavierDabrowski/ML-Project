@@ -1,3 +1,5 @@
+# Use a BK-tree to find nearby perceptual hashes by Hamming distance. Save
+# candidate hash pairs in data_files/potential_matches.json for manual review.
 
 
 # ==================================================

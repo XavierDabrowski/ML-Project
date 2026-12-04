@@ -1,3 +1,5 @@
+# Calculate a perceptual hash for each path in clean_images.json and save
+# the path-to-hash mapping in data_files/perceptual_hashes.json.
 
 
 # ==================================================

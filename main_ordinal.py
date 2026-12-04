@@ -1,3 +1,6 @@
+# Train or evaluate the 128 px ordinal EfficientNetB0 model. It predicts four
+# ordered thresholds for the five revised age groups.
+
 """Experimental ordinal age-group classifier (Option A: 0-14, 15-25, 26-39, 40-59, 60+).
 
 Keep main_new_groups.py and models_new_groups/ unchanged.
@@ -191,6 +194,7 @@ def main():
     original_labels = [
         get_original_age_group(int(Path(p).name.split("_")[0])) for p in clean_paths
     ]
+    # Stratify by the original age groups to reproduce the project's shared split.
     train_paths, temp_paths, _, temp_original_labels = train_test_split(
         clean_paths, original_labels, test_size=0.30,
         stratify=original_labels, random_state=42,
@@ -199,6 +203,7 @@ def main():
         temp_paths, temp_original_labels, test_size=0.50,
         stratify=temp_original_labels, random_state=42,
     )
+    # Apply the revised boundaries after the split so membership stays comparable.
     train_labels = labels_from_paths(train_paths)
     val_labels = labels_from_paths(val_paths)
     test_labels = labels_from_paths(test_paths)

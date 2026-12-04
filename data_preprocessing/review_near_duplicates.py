@@ -1,3 +1,5 @@
+# Show candidate image pairs side by side for manual review. Save each
+# keyboard decision to data_files/review_decisions.json so the review can resume.
 
 import json
 from pathlib import Path

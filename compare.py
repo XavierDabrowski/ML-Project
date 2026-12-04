@@ -1,3 +1,6 @@
+# Compare fixed softmax and ordinal models on the same validation images.
+# Run from the project root with: python compare.py
+
 """Paired bootstrap comparison of the two best Option A models on validation images.
 
 Run from the ML-Project root: python compare_ordinal_bootstrap.py
@@ -123,6 +126,7 @@ def main():
     print(f"\nRunning {BOOTSTRAP_SAMPLES:,} paired bootstrap resamples on the same images...")
     rng = np.random.default_rng(SEED)
     n = len(y_true)
+    # Store the ordinal-minus-softmax score for each paired resample.
     differences = {metric: np.empty(BOOTSTRAP_SAMPLES) for metric in before}
     for i in range(BOOTSTRAP_SAMPLES):
         idx = rng.integers(0, n, size=n)  # SAME indices for BOTH models

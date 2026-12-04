@@ -1,3 +1,6 @@
+# Resolve pairs marked identical in the manual review back to image paths
+# and print them for inspection.
+
 from pathlib import Path
 import json
 
@@ -19,6 +22,7 @@ with open(decisions_file, "r") as file:
 print(len(potential_matches))
 print(len(loaded_hashes))
 
+# Reverse the saved mapping because each reviewed pair refers to hashes.
 hash_to_images = {}
 
 for image_path, hash_string in loaded_hashes.items():
@@ -32,6 +36,7 @@ for count, decision_number in enumerate(decisions, start=1):
         continue
 
     #print(decision_number, ":", decisions[str(decision_number)])
+    # Review decision keys are one-based pair numbers. The JSON list is zero-based.
     pair = potential_matches[int(decision_number) - 1]
     #print(count, " ", pair)
 

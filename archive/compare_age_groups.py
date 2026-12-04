@@ -1,3 +1,6 @@
+# Compare how four different sets of age boundaries distribute the cleaned
+# images. Print the counts and show them together as a bar chart.
+
 import json
 from pathlib import Path
 import numpy as np

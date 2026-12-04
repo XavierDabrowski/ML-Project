@@ -1,0 +1,7 @@
+{
+  "val_group_accuracy": 0.667360285374554,
+  "val_macro_f1": 0.6622243220376636,
+  "val_balanced_accuracy": 0.6458788935939503,
+  "val_within_one": 0.9687871581450654,
+  "val_mae_years": 6.201956812146161
+}

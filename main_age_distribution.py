@@ -1,3 +1,6 @@
+# Train or fine-tune a CNN that predicts probabilities for ages 0 through 116.
+# Sum the age probabilities within each group for five-class validation.
+
 """Exact-age distribution learning using your trained 128px ordinal feature extractor.
 Run: python main_age_distribution.py
 Uses same train/validation membership as main_ordinal.py; never evaluates test.
@@ -27,6 +30,7 @@ def ages_from(paths):
         raise ValueError('Age outside 0..116; check the dataset before training.')
     return ages
 
+# Reuse the original age-group stratification so validation membership stays comparable.
 def split():
     paths = json.loads(Path('data_files/final_clean_images.json').read_text(encoding='utf-8'))
     old = [int(np.searchsorted([13,20,40,60], int(Path(p).name.split('_')[0]), side='right')) for p in paths]
@@ -34,6 +38,7 @@ def split():
     val, _, _, _ = train_test_split(temp, temp_y, test_size=.50, stratify=temp_y, random_state=SEED)
     return train,val
 
+# Give nearby ages partial credit by normalizing a Gaussian around each labelled age.
 def soft_targets(ages):
     d = (AGE_BINS[None,:] - ages[:,None]) / SIGMA
     p = np.exp(-.5*d*d)
@@ -72,6 +77,7 @@ def build_model():
         tf.keras.layers.Dense(len(AGE_BINS),activation='softmax')])
     return model
 
+# Update the end of EfficientNetB0 while keeping its batch-normalization layers frozen.
 def fine_tune(model):
     bases=[l for l in model.layers if isinstance(l,tf.keras.Model) and 'efficientnet' in l.name.lower()]
     if len(bases)!=1:
@@ -84,6 +90,7 @@ def fine_tune(model):
         if isinstance(layer,tf.keras.layers.BatchNormalization):
             layer.trainable=False
 
+# Sum age probabilities by group for classification, and use the expected age for MAE.
 def metrics(prob, ages):
     true=GROUPS[ages]
     pred=(prob@GROUP_MATRIX).argmax(axis=1)

@@ -1,3 +1,6 @@
+# Try logistic calibration, probability averaging, and model stacking using
+# saved CNNs. Run from the project root with: python archive/try_calibration_ensemble.py
+
 """Validation-only calibration and ensemble experiment. No CNN training.
 Run from ML-Project: python try_calibration_ensemble.py
 The held-out half of the existing validation set is not used to fit calibration.
@@ -75,6 +78,7 @@ def main():
     missing = [p for p in paths if not Path(p).is_file()]
     if missing:
         raise SystemExit(f'Missing validation images: {len(missing)}; first: {missing[0]}')
+    # Split validation in half for fitting calibration and scoring it on separate images.
     cal, hold = train_test_split(np.arange(len(y)), test_size=.5, stratify=y, random_state=73)
     print(f'Calibration: {len(cal)} | Held-out validation comparison: {len(hold)} | Test unused')
     outputs = []

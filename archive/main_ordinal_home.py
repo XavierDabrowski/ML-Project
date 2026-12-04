@@ -1,3 +1,6 @@
+# Archived alternate copy of the 128 px ordinal experiment. It uses the
+# same checkpoint directory as the active script, models_ordinal/.
+
 """Experimental ordinal age-group classifier (Option A: 0-14, 15-25, 26-39, 40-59, 60+).
 
 Keep main_new_groups.py and models_new_groups/ unchanged.
@@ -25,11 +28,11 @@ from sklearn.utils.class_weight import compute_class_weight
 tf.keras.utils.set_random_seed(42)
 
 CLASS_NAMES = ["0-14", "15-25", "26-39", "40-59", "60+"]
-IMG_SIZE = (160, 160)
+IMG_SIZE = (128, 128)
 BATCH_SIZE = 32
 NUM_CLASSES = len(CLASS_NAMES)
 NUM_THRESHOLDS = NUM_CLASSES - 1
-MODELS_DIR = Path("models_ordinal_160")
+MODELS_DIR = Path("models_ordinal")
 MODELS_DIR.mkdir(exist_ok=True)
 
 
@@ -119,7 +122,7 @@ def fine_tune_last_20(model):
         raise SystemExit("Saved model must contain one EfficientNetB0 base model.")
     base_model = candidates[0]
     base_model.trainable = True
-    for layer in base_model.layers[:-20]:
+    for layer in base_model.layers[:-40]:
         layer.trainable = False
     for layer in base_model.layers:
         if isinstance(layer, tf.keras.layers.BatchNormalization):
@@ -191,6 +194,7 @@ def main():
     original_labels = [
         get_original_age_group(int(Path(p).name.split("_")[0])) for p in clean_paths
     ]
+    # Stratify by the original age groups to reproduce the project's shared split.
     train_paths, temp_paths, _, temp_original_labels = train_test_split(
         clean_paths, original_labels, test_size=0.30,
         stratify=original_labels, random_state=42,
@@ -199,6 +203,7 @@ def main():
         temp_paths, temp_original_labels, test_size=0.50,
         stratify=temp_original_labels, random_state=42,
     )
+    # Apply the revised boundaries after the split so membership stays comparable.
     train_labels = labels_from_paths(train_paths)
     val_labels = labels_from_paths(val_paths)
     test_labels = labels_from_paths(test_paths)

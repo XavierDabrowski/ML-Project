@@ -1,3 +1,6 @@
+# Train, fine-tune, or evaluate CNNs using the original five UTKFace age groups.
+# Checkpoints are stored in models/.
+
 # ==========================================
 # 1. IMPORT LIBRARIES
 # ==========================================

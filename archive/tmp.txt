@@ -1,3 +1,6 @@
+# Scratch notes with two Python snippets. The first trains a MobileNetV2
+# classifier. The second looks up image paths for pairs marked identical.
+
 base_model = tf.keras.applications.MobileNetV2(
             input_shape=(128, 128, 3),
             include_top=False,
